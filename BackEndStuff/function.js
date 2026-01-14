@@ -1,28 +1,56 @@
 
 async function loadCSV(){
     try{
-        const response = await fetch('/CSV/genshin.csv');
-        const data = await response.text();
+        // Fetch from API instead of CSV
+        const response = await fetch('/api/characters');
+        const json = await response.json();
+        const characters = json.data || json; // Handle both formats
         
-  
-        const characters = parseCSV(data);
-        
-       
-        const cleanedCharacters = cleanAllData(characters);
-        
-       
-        displayCharacters(cleanedCharacters);
-        
-        console.log(' Data loaded and cleaned', cleanedCharacters);
+        // Characters are already cleaned by the API
+        displayCharacters(characters);
+        console.log('Data loaded from API', characters);
+        console.log(`Last updated: ${json.lastUpdate || 'Unknown'}`);
     }
     catch (error){
-        console.error(' Error loading CSV file:', error);
+        console.error('Error loading from API:', error);
+        // Fallback to CSV if API fails
+        try {
+            const response = await fetch('/CSV/genshin.csv');
+            const data = await response.text();
+            const characters = parseCSV(data);
+            const cleanedCharacters = cleanAllData(characters);
+            displayCharacters(cleanedCharacters);
+            console.log('Loaded from CSV fallback');
+        } catch (fallbackError) {
+            console.error('Both API and CSV failed:', fallbackError);
+        }
     }
 }
 
-  function displayCharacters(cleanedCharacters){
- console.log('Displaying characters:', cleanedCharacters);
-  }
+function displayCharacters(cleanedCharacters){
+    const container = document.querySelector('.character-card');
+    if (!container) {
+        console.warn('Character container not found');
+        return;
+    }
+
+    container.innerHTML = cleanedCharacters.map(char => {
+        const icon = char.icon_url || 'https://via.placeholder.com/96?text=No+Icon';
+        const usage = Number.isFinite(char.abyss_usage_rate) ? `${char.abyss_usage_rate}%` : 'N/A';
+        return `
+            <div class="card">
+                <img class="card__icon" src="${icon}" alt="${char.character_name} icon" loading="lazy">
+                <div class="card__body">
+                    <div class="card__title">${char.character_name} (${char.rarity}★)</div>
+                    <div class="card__meta">${char.region} · ${char.vision} · ${char.weapon_type}</div>
+                    <div class="card__stats">HP ${char.hp_90_90} | ATK ${char.atk_90_90} | DEF ${char.def_90_90}</div>
+                    <div class="card__affil">${char.affiliation || '—'}</div>
+                    <div class="card__usage">Abyss usage: ${usage}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
 
 function parseCSV(csvText) {
     const lines = csvText.trim().split('\n');
@@ -39,7 +67,6 @@ function parseCSV(csvText) {
     }
     return characters;
 }
-
 const NEEDED_COLUMNS= [
     'character_name',
     'rarity',
@@ -50,9 +77,10 @@ const NEEDED_COLUMNS= [
     'atk_90_90',
     'def_90_90',
     'limited',
-    'affiliation'
+    'affiliation',
+    'icon_url',
+    'abyss_usage_rate'
 ];
-
 function selectColumns(character, neededColumns) {
     const cleaned = {};
     neededColumns.forEach(col => {
@@ -60,7 +88,6 @@ function selectColumns(character, neededColumns) {
     });
     return cleaned;
 }
-
 function removeEmptyRows(characters) {
     
     return characters.filter(char => {
@@ -68,7 +95,6 @@ function removeEmptyRows(characters) {
     });
 
 }
-
 function convertTypes(character) {
     return {
         character_name: character.character_name,          
@@ -84,24 +110,30 @@ function convertTypes(character) {
     };
 }
 function cleanCharacterData(character) {
-  
     const selected = {};
     NEEDED_COLUMNS.forEach(col => {
-        selected[col] = character[col];
+        selected[col] = character[col] ?? '';
     });
-    
+
+    const toTrimmed = value => (value || '').trim();
+    const toNumber = value => {
+        const num = Number(value);
+        return Number.isFinite(num) ? num : 0;
+    };
 
     return {
-        character_name: selected.character_name.trim(),
-        rarity: parseInt(selected.rarity),
-        region: selected.region.trim(),
-        vision: selected.vision.trim(),
-        weapon_type: selected.weapon_type.trim(),
-        hp_90_90: parseInt(selected.hp_90_90),
-        atk_90_90: parseInt(selected.atk_90_90),
-        def_90_90: parseInt(selected.def_90_90),
+        character_name: toTrimmed(selected.character_name),
+        rarity: parseInt(selected.rarity, 10),
+        region: toTrimmed(selected.region),
+        vision: toTrimmed(selected.vision),
+        weapon_type: toTrimmed(selected.weapon_type),
+        hp_90_90: parseInt(selected.hp_90_90, 10),
+        atk_90_90: parseInt(selected.atk_90_90, 10),
+        def_90_90: parseInt(selected.def_90_90, 10),
         limited: selected.limited === 'TRUE',
-        affiliation: selected.affiliation.trim()
+        affiliation: toTrimmed(selected.affiliation),
+        icon_url: toTrimmed(selected.icon_url),
+        abyss_usage_rate: toNumber(selected.abyss_usage_rate)
     };
 }
 
